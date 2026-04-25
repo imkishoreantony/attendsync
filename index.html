@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AttendSync - QR Attendance System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080b10;--surface:#0f1319;--card:#151b25;--card2:#1a2030;
+  --border:#222b3a;--border2:#2d3a50;
+  --accent:#00e5a0;--accent2:#7b6ff0;--accent3:#ff6b9d;
+  --amber:#fbbf24;--text:#dde5f0;--text2:#8a9ab5;
+  --success:#00c985;--warn:#f59e0b;--danger:#ff4d6d;--radius:14px;
+}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg);
+  background-image:radial-gradient(ellipse 60% 40% at 20% 0%,rgba(0,229,160,.06) 0%,transparent 60%),
+    radial-gradient(ellipse 50% 40% at 80% 100%,rgba(123,111,240,.06) 0%,transparent 60%);
+  color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;padding:20px 16px 60px;
+}
+h1,h2,h3{font-family:'Syne',sans-serif}
+
+/* --- SETUP BANNER --- */
+#setupBanner{
+  background:linear-gradient(135deg,rgba(251,191,36,.12),rgba(255,107,157,.1));
+  border:1px solid rgba(251,191,36,.35);border-radius:var(--radius);
+  padding:20px 22px;margin-bottom:20px;display:none;
+}
+#setupBanner h3{color:var(--amber);font-size:15px;margin-bottom:10px}
+#setupBanner p{font-size:13px;color:var(--text2);line-height:1.7}
+#setupBanner code{background:rgba(0,0,0,.4);border:1px solid var(--border2);border-radius:5px;padding:2px 7px;font-size:12px;color:var(--accent)}
+#setupBanner ol{margin:10px 0 0 18px}
+#setupBanner li{font-size:13px;color:var(--text2);margin-bottom:5px;line-height:1.6}
+
+/* --- LAYOUT --- */
+.app{max-width:860px;margin:0 auto}
+.header{text-align:center;padding:24px 0 22px}
+.header-logo{
+  display:inline-flex;align-items:center;gap:10px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  font-size:28px;font-weight:800;letter-spacing:-1px;
+}
+.header-logo .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);display:inline-block;animation:pulse 2s infinite;-webkit-text-fill-color:initial}
+.header p{color:var(--text2);font-size:13px;margin-top:7px}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.7)}}
+.fb-status{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:11px;color:var(--text2);margin-top:10px}
+.fb-dot{width:7px;height:7px;border-radius:50%;background:var(--text2);transition:background .4s}
+.fb-dot.connected{background:var(--success);box-shadow:0 0 6px var(--success)}
+.fb-dot.disconnected{background:var(--danger);box-shadow:0 0 6px var(--danger)}
+
+/* --- TABS --- */
+.tabs{display:flex;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:5px;margin-bottom:24px}
+.tab{flex:1;padding:9px 0;border:none;border-radius:8px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;transition:all .2s;background:transparent;color:var(--text2)}
+.tab.active{background:var(--card2);color:var(--text);box-shadow:0 2px 10px rgba(0,0,0,.35)}
+
+/* --- PANELS --- */
+.panel{display:none}
+.panel.active{display:block;animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* --- CARDS --- */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:22px;margin-bottom:14px;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent2),transparent);opacity:0;transition:opacity .3s}
+.card:hover::before{opacity:.5}
+.card-title{font-family:'Syne',sans-serif;font-size:14px;font-weight:700;color:var(--accent);margin-bottom:18px;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.5px}
+
+/* --- FORMS --- */
+.form-group{margin-bottom:13px}
+label{display:block;font-size:11px;color:var(--text2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.6px}
+input,select{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--border2);border-radius:9px;padding:10px 13px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;outline:none;transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus{border-color:var(--accent2);box-shadow:0 0 0 3px rgba(123,111,240,.12)}
+select option{background:#151b25}
+
+/* --- BUTTONS --- */
+.btn{width:100%;padding:11px 16px;border:none;border-radius:9px;font-family:'Syne',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.3px;position:relative;overflow:hidden}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:linear-gradient(135deg,var(--accent2),var(--accent));color:#06080d}
+.btn-primary:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn-sm{width:auto;padding:6px 13px;font-size:11px;border-radius:6px}
+.btn-danger{background:var(--danger);color:#fff}
+.btn-ghost{background:transparent;border:1px solid var(--border2);color:var(--text2);width:auto;padding:10px 16px}
+.btn-ghost:hover{border-color:var(--accent2);color:var(--text)}
+.btn-success-outline{background:transparent;border:1px solid var(--success);color:var(--success);width:auto;padding:10px 16px}
+.btn-success-outline:hover{background:rgba(0,201,133,.1)}
+.btn.loading::after{content:'';display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite;margin-left:8px;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* --- ALERTS --- */
+.alert{padding:11px 15px;border-radius:9px;font-size:13px;margin-top:10px;line-height:1.5}
+.alert-success{background:rgba(0,201,133,.1);border:1px solid rgba(0,201,133,.25);color:#00e5a0}
+.alert-error{background:rgba(255,77,109,.1);border:1px solid rgba(255,77,109,.25);color:#ff6b8a}
+.alert-info{background:rgba(123,111,240,.1);border:1px solid rgba(123,111,240,.25);color:#a5a0f8}
+.alert-warn{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);color:var(--amber)}
+
+/* --- QR BOX --- */
+.qr-wrap{margin-top:18px;background:linear-gradient(135deg,#0a0f16,#111826);border:1px solid var(--border2);border-radius:14px;padding:24px;text-align:center;box-shadow:inset 0 0 40px rgba(0,0,0,.4)}
+.qr-inner{display:inline-block;background:#fff;border-radius:10px;padding:10px;box-shadow:0 0 30px rgba(0,229,160,.15)}
+.qr-inner canvas,.qr-inner img{display:block;border-radius:6px}
+.qr-meta{margin-top:14px}
+.qr-meta .subject-tag{display:inline-block;background:rgba(0,229,160,.12);border:1px solid rgba(0,229,160,.25);color:var(--accent);border-radius:20px;padding:4px 14px;font-family:'Syne',sans-serif;font-size:13px;font-weight:700;margin-bottom:5px}
+.qr-meta .qr-hint{font-size:11px;color:var(--text2);margin-top:4px}
+.live-badge{display:inline-flex;align-items:center;gap:5px;background:rgba(0,201,133,.1);border:1px solid rgba(0,201,133,.2);border-radius:20px;padding:3px 10px;font-size:10px;color:var(--success);margin-bottom:12px;font-weight:600;letter-spacing:.3px}
+.live-badge::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--success);animation:pulse 1.5s infinite}
+
+/* --- SCANNER --- */
+.scan-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.scan-option-btn{background:rgba(0,0,0,.35);border:1.5px solid var(--border2);border-radius:12px;padding:20px 12px;text-align:center;cursor:pointer;transition:border-color .22s,background .22s,transform .15s;display:flex;flex-direction:column;align-items:center;gap:8px}
+.scan-option-btn:hover{transform:translateY(-2px)}
+.scan-option-btn.camera-opt:hover{border-color:var(--accent3);background:rgba(255,107,157,.05)}
+.scan-option-btn.upload-opt:hover{border-color:var(--accent2);background:rgba(123,111,240,.05)}
+.scan-option-btn .opt-icon{font-size:30px}
+.scan-option-btn .opt-label{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--text)}
+.scan-option-btn .opt-hint{font-size:11px;color:var(--text2)}
+#qrFileInput{display:none}
+#uploadPreview{margin-top:14px;display:none;background:rgba(0,0,0,.3);border:1px solid var(--border2);border-radius:12px;padding:14px;text-align:center}
+#uploadPreview img{max-width:100%;max-height:260px;border-radius:8px;border:2px solid var(--border2)}
+#uploadPreview .up-name{font-size:12px;color:var(--text2);margin-top:8px}
+#scanVideo{width:100%;border-radius:11px;display:none;margin-top:14px}
+#scanCanvas{display:none}
+#stopScanBtn{margin-top:10px}
+.scan-overlay{position:relative;display:inline-block;width:100%}
+.crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:140px;height:140px;pointer-events:none;display:none}
+.crosshair::before,.crosshair::after,.crosshair span::before,.crosshair span::after{content:'';position:absolute;width:24px;height:24px;border-color:var(--accent);border-style:solid}
+.crosshair::before{top:0;left:0;border-width:3px 0 0 3px}
+.crosshair::after{top:0;right:0;border-width:3px 3px 0 0}
+.crosshair span::before{bottom:0;left:0;border-width:0 0 3px 3px}
+.crosshair span::after{bottom:0;right:0;border-width:0 3px 3px 0}
+
+/* --- TABLES --- */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:400px}
+th{color:var(--text2);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);font-size:10px;text-transform:uppercase;letter-spacing:.6px}
+td{padding:10px;border-bottom:1px solid rgba(34,43,58,.6);color:var(--text)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(255,255,255,.015)}
+.empty{text-align:center;color:var(--text2);font-size:13px;padding:28px}
+
+/* --- BADGES --- */
+.badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-present{background:rgba(0,201,133,.12);color:var(--success)}
+.badge-subject{background:rgba(123,111,240,.14);color:#a5a0f8}
+
+/* --- STATS --- */
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat-card{background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:11px;padding:16px 10px;text-align:center}
+.stat-num{font-family:'Syne',sans-serif;font-size:26px;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stat-lbl{font-size:10px;color:var(--text2);margin-top:3px;text-transform:uppercase;letter-spacing:.4px}
+
+/* --- SESSION BAR --- */
+.session-bar{background:rgba(0,229,160,.06);border:1px solid rgba(0,229,160,.15);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--accent);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* --- FILTERS & EXPORT --- */
+.filter-row{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.filter-row select,.filter-row input{flex:1;min-width:120px}
+.export-row{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.export-row button{flex:1;min-width:130px}
+.divider{border:none;border-top:1px solid var(--border);margin:16px 0}
+
+/* --- MISC --- */
+#loggedTeacher,#loggedStudent{display:none}
+.loader{display:inline-block;width:14px;height:14px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
+.count-pill{background:rgba(0,229,160,.12);border:1px solid rgba(0,229,160,.2);border-radius:20px;padding:1px 9px;font-size:12px;color:var(--accent);font-weight:600}
+#expiryCountdown{font-size:11px;color:var(--text2);margin-top:6px}
+#expiryCountdown span{color:var(--amber);font-weight:600}
+
+/* --- PRINT --- */
+@media print{
+  body{background:#fff !important;color:#000 !important;padding:0}
+  .tabs,.session-bar,.export-row,.filter-row,.scan-options,
+  #setupBanner,.header-logo .dot,button,.fb-status{display:none !important}
+  .card{border:1px solid #ccc;background:#fff !important;box-shadow:none}
+  .stat-num,.badge-subject{-webkit-text-fill-color:#333 !important;color:#333 !important}
+  .panel{display:block !important}
+  #panel-teacher,#panel-student{display:none !important}
+  #panel-records{display:block !important}
+}
+
+@media(max-width:480px){.stats-row{gap:7px}.stat-num{font-size:20px}.card{padding:16px}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div id="setupBanner">
+    <h3>&#9881; Firebase Setup Required</h3>
+    <p>Replace the <code>firebaseConfig</code> values in this file with your own Firebase project credentials.</p>
+    <ol>
+      <li>Go to <strong>console.firebase.google.com</strong> &#8594; Create Project</li>
+      <li>Add a <strong>Web App</strong> &#8594; copy the config object</li>
+      <li>Go to <strong>Realtime Database</strong> &#8594; Create database (test mode)</li>
+      <li>Paste your config into the <code>firebaseConfig</code> block and re-upload</li>
+    </ol>
+  </div>
+
+  <div class="header">
+    <div class="header-logo"><span class="dot"></span>AttendSync</div>
+    <p>QR-based live attendance &#8212; shared across all devices in real time</p>
+    <div class="fb-status">
+      <div class="fb-dot" id="fbDot"></div>
+      <span id="fbStatusText">Connecting to Firebase&#8230;</span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('teacher')">&#127891; Teacher</button>
+    <button class="tab"        onclick="switchTab('student')">&#127744; Student</button>
+    <button class="tab"        onclick="switchTab('records')">&#128202; Attendance</button>
+  </div>
+
+  <!-- ===== TEACHER PANEL ===== -->
+  <div class="panel active" id="panel-teacher">
+    <div id="teacherLogin">
+      <div class="card">
+        <div class="card-title">&#128273; Teacher Login</div>
+        <div class="form-group"><label>Username</label><input id="tUser" placeholder="e.g. prof_john" autocomplete="username"/></div>
+        <div class="form-group"><label>Password</label><input id="tPass" type="password" placeholder="Password" autocomplete="current-password"/></div>
+        <button class="btn btn-primary" onclick="teacherLogin()" id="tLoginBtn">Login</button>
+        <div id="tLoginMsg"></div>
+      </div>
+      <div class="card" style="font-size:13px;color:var(--text2)">
+        <strong style="color:var(--accent2)">Demo accounts:</strong><br><br>
+        prof_john / teach123 &nbsp;|&nbsp; dr_sarah / teach456 &nbsp;|&nbsp; mr_raj / teach789
+      </div>
+    </div>
+
+    <div id="loggedTeacher">
+      <div class="session-bar">
+        <span>&#128216; Logged in as <strong id="tNameDisplay" style="color:#fff"></strong></span>
+        <button class="btn btn-sm btn-danger" onclick="teacherLogout()">Logout</button>
+      </div>
+      <div class="card">
+        <div class="card-title">&#128204; Generate Attendance QR</div>
+        <div class="form-group">
+          <label>Subject</label>
+          <select id="tSubject">
+            <option value="">Select subject&#8230;</option>
+            <option>Mathematics</option><option>Physics</option><option>Chemistry</option>
+            <option>Computer Science</option><option>English Literature</option>
+            <option>Biology</option><option>History</option><option>Economics</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Session Date</label><input type="date" id="tDate"/></div>
+        <button class="btn btn-primary" onclick="generateQR()" id="genQRBtn">Generate QR Code</button>
+        <div id="tQRMsg"></div>
+        <div id="qrContainer"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">&#128203; My Recent Sessions</div>
+        <div id="teacherSessions"><div class="empty">No sessions yet</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== STUDENT PANEL ===== -->
+  <div class="panel" id="panel-student">
+    <div id="studentLogin">
+      <div class="card">
+        <div class="card-title">&#127744; Student Login</div>
+        <div class="form-group"><label>Username</label><input id="sUser" placeholder="e.g. alice" autocomplete="username"/></div>
+        <div class="form-group"><label>Password</label><input id="sPass" type="password" placeholder="Password" autocomplete="current-password"/></div>
+        <button class="btn btn-primary" onclick="studentLogin()" id="sLoginBtn">Login</button>
+        <div id="sLoginMsg"></div>
+      </div>
+      <div class="card" style="font-size:13px;color:var(--text2)">
+        <strong style="color:var(--accent2)">Demo accounts:</strong><br><br>
+        alice / stu123 &nbsp;|&nbsp; bob / stu456 &nbsp;|&nbsp; priya / stu789 &nbsp;|&nbsp; carlos / stu000
+      </div>
+    </div>
+
+    <div id="loggedStudent">
+      <div class="session-bar">
+        <span>&#128100; Logged in as <strong id="sNameDisplay" style="color:#fff"></strong></span>
+        <button class="btn btn-sm btn-danger" onclick="studentLogout()">Logout</button>
+      </div>
+      <div class="card">
+        <div class="card-title">&#128247; Scan QR Code</div>
+        <p style="font-size:13px;color:var(--text2);margin-bottom:4px">Choose how you want to scan:</p>
+        <div class="scan-options" id="scanOptions">
+          <div class="scan-option-btn camera-opt" onclick="startScan()">
+            <span class="opt-icon">&#128247;</span>
+            <span class="opt-label">Open Camera</span>
+            <span class="opt-hint">Live scan in real time</span>
+          </div>
+          <div class="scan-option-btn upload-opt" onclick="document.getElementById('qrFileInput').click()">
+            <span class="opt-icon">&#128444;</span>
+            <span class="opt-label">Upload Image</span>
+            <span class="opt-hint">Pick QR photo from gallery</span>
+          </div>
+        </div>
+        <input type="file" id="qrFileInput" accept="image/*" onchange="handleQRImageUpload(event)"/>
+        <div id="uploadPreview">
+          <img id="uploadedImg" src="" alt="Uploaded QR"/>
+          <div class="up-name" id="uploadFileName"></div>
+        </div>
+        <div class="scan-overlay">
+          <video id="scanVideo" autoplay playsinline></video>
+          <div class="crosshair" id="crosshair"><span></span></div>
+        </div>
+        <canvas id="scanCanvas"></canvas>
+        <button id="stopScanBtn" class="btn btn-danger btn-sm" style="display:none;margin-top:10px" onclick="stopScan()">&#9632; Stop Camera</button>
+        <div id="scanResult"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">&#128197; My Attendance Record</div>
+        <div id="studentAttendance"><div class="empty">No records yet</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== RECORDS PANEL ===== -->
+  <div class="panel" id="panel-records">
+    <div class="card">
+      <div class="card-title">&#128202; Attendance Overview</div>
+      <div class="stats-row">
+        <div class="stat-card"><div class="stat-num" id="statTotal">&#8212;</div><div class="stat-lbl">Total Scans</div></div>
+        <div class="stat-card"><div class="stat-num" id="statStudents">&#8212;</div><div class="stat-lbl">Students</div></div>
+        <div class="stat-card"><div class="stat-num" id="statSessions">&#8212;</div><div class="stat-lbl">Sessions</div></div>
+      </div>
+
+      <div class="filter-row">
+        <select id="filterSubject" onchange="renderRecords()">
+          <option value="">All Subjects</option>
+          <option>Mathematics</option><option>Physics</option><option>Chemistry</option>
+          <option>Computer Science</option><option>English Literature</option>
+          <option>Biology</option><option>History</option><option>Economics</option>
+        </select>
+        <input type="date" id="filterDate" onchange="renderRecords()"/>
+        <button class="btn btn-ghost" onclick="clearFilters()" title="Clear filters" style="padding:10px 14px;border-radius:9px">&times;</button>
+      </div>
+
+      <div class="export-row">
+        <button class="btn btn-ghost" onclick="exportCSV()">&#11015; Export CSV</button>
+        <button class="btn btn-ghost" onclick="window.print()">&#128424; Print / PDF</button>
+      </div>
+
+      <hr class="divider">
+      <div class="table-wrap">
+        <div id="recordsTable"><div class="empty"><span class="loader"></span> Loading&#8230;</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ================================================================
+//  FIREBASE CONFIG  -  already filled in with your project
+// ================================================================
+const firebaseConfig = {
+  apiKey:            "AIzaSyB6wOop0PUahcqhY_SHeHZ7f8aXWqXwPSE",
+  authDomain:        "attendsync-2dbfa.firebaseapp.com",
+  databaseURL:       "https://attendsync-2dbfa-default-rtdb.firebaseio.com",
+  projectId:         "attendsync-2dbfa",
+  storageBucket:     "attendsync-2dbfa.appspot.com",
+  messagingSenderId: "87443652614",
+  appId:             "1:87443652614:web:bee260ebfbd8f69ada0387"
+};
+
+// ================================================================
+//  ACCOUNTS  (hardcoded for demo - use Firebase Auth in production)
+// ================================================================
+const TEACHERS = [
+  { id:'t1', username:'prof_john', password:'teach123', name:'Prof. John Smith' },
+  { id:'t2', username:'dr_sarah',  password:'teach456', name:'Dr. Sarah Lee'    },
+  { id:'t3', username:'mr_raj',    password:'teach789', name:'Mr. Raj Kumar'    }
+];
+const STUDENTS = [
+  { id:'s1', username:'alice',  password:'stu123', name:'Alice Johnson', roll_no:'S001' },
+  { id:'s2', username:'bob',    password:'stu456', name:'Bob Williams',  roll_no:'S002' },
+  { id:'s3', username:'priya',  password:'stu789', name:'Priya Sharma',  roll_no:'S003' },
+  { id:'s4', username:'carlos', password:'stu000', name:'Carlos Rivera', roll_no:'S004' }
+];
+
+// ================================================================
+//  STATE
+// ================================================================
+let db = null, fbReady = false;
+let currentTeacher = null, currentStudent = null;
+let scanInterval = null, expiryTimer = null;
+let allAttendance = {}, allSessions = {};
+
+// ================================================================
+//  BUG FIX 1: isConfigured was INVERTED - it checked for the real
+//  key and returned false, falling back to localStorage instead of
+//  connecting to Firebase. Now correctly checks for placeholder.
+// ================================================================
+function initFirebase() {
+  const isConfigured = (
+    firebaseConfig.apiKey &&
+    !firebaseConfig.apiKey.startsWith('YOUR_') &&
+    firebaseConfig.databaseURL &&
+    !firebaseConfig.databaseURL.includes('YOUR_PROJECT_ID')
+  );
+
+  if (!isConfigured) {
+    document.getElementById('setupBanner').style.display = 'block';
+    setFbStatus(false, 'Not configured - data is local only');
+    initLocalFallback();
+    return;
+  }
+
+  try {
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+
+    db.ref('.info/connected').on('value', snap => {
+      fbReady = snap.val() === true;
+      setFbStatus(fbReady, fbReady ? 'Live - data shared across all phones' : 'Reconnecting...');
+    });
+
+    // ================================================================
+    //  BUG FIX 2: sessions must subscribe BEFORE attendance so that
+    //  allSessions is populated when processQR() tries to look up a
+    //  token. Previously attendance fired first, and processQR would
+    //  say "Invalid QR" because allSessions was still empty.
+    // ================================================================
+    db.ref('sessions').on('value', snap => {
+      allSessions = snap.val() || {};
+      if (currentTeacher) renderTeacherSessions();
+    });
+
+    db.ref('attendance').on('value', snap => {
+      allAttendance = snap.val() || {};
+      renderRecords();
+      if (currentStudent) renderStudentAttendance();
+      if (currentTeacher) renderTeacherSessions();
+    });
+
+  } catch (e) {
+    setFbStatus(false, 'Firebase error: ' + e.message);
+    initLocalFallback();
+  }
+}
+
+function initLocalFallback() {
+  try { allSessions   = JSON.parse(localStorage.getItem('att_sessions')   || '{}'); } catch(_){}
+  try { allAttendance = JSON.parse(localStorage.getItem('att_attendance') || '{}'); } catch(_){}
+}
+function saveLocal() {
+  localStorage.setItem('att_sessions',   JSON.stringify(allSessions));
+  localStorage.setItem('att_attendance', JSON.stringify(allAttendance));
+}
+
+// ================================================================
+//  UI HELPERS
+// ================================================================
+function setFbStatus(connected, text) {
+  document.getElementById('fbDot').className = 'fb-dot ' + (connected ? 'connected' : 'disconnected');
+  document.getElementById('fbStatusText').textContent = text;
+}
+function switchTab(t) {
+  ['teacher','student','records'].forEach((n,i) => {
+    document.querySelectorAll('.tab')[i].classList.toggle('active', n===t);
+    document.getElementById('panel-'+n).classList.toggle('active', n===t);
+  });
+  if (t==='records') renderRecords();
+}
+function msg(id, html, type) {
+  document.getElementById(id).innerHTML = '<div class="alert alert-'+type+'">'+html+'</div>';
+  if (type==='success') setTimeout(() => document.getElementById(id).innerHTML='', 4000);
+}
+function setLoading(id, on) {
+  const b = document.getElementById(id);
+  if(b){ b.classList.toggle('loading', on); b.disabled = on; }
+}
+function generateToken(tid, subj, date) {
+  const raw = tid+'_'+subj+'_'+date+'_'+Date.now()+'_'+Math.random();
+  let h = 0;
+  for(let i=0;i<raw.length;i++){ h=((h<<5)-h)+raw.charCodeAt(i); h|=0; }
+  return 'ATT_'+Math.abs(h).toString(16)+'_'+Date.now().toString(36).toUpperCase();
+}
+
+// ================================================================
+//  TEACHER
+// ================================================================
+function teacherLogin() {
+  const u=document.getElementById('tUser').value.trim();
+  const p=document.getElementById('tPass').value;
+  const t=TEACHERS.find(x=>x.username===u&&x.password===p);
+  if(!t) return msg('tLoginMsg','Invalid credentials','error');
+  currentTeacher=t;
+  document.getElementById('teacherLogin').style.display='none';
+  document.getElementById('loggedTeacher').style.display='block';
+  document.getElementById('tNameDisplay').textContent=t.name;
+  document.getElementById('tDate').value=new Date().toISOString().split('T')[0];
+  renderTeacherSessions();
+}
+function teacherLogout() {
+  currentTeacher=null;
+  clearInterval(expiryTimer); expiryTimer=null;
+  document.getElementById('teacherLogin').style.display='block';
+  document.getElementById('loggedTeacher').style.display='none';
+  document.getElementById('tUser').value='';
+  document.getElementById('tPass').value='';
+  document.getElementById('qrContainer').innerHTML='';
+  document.getElementById('tQRMsg').innerHTML='';
+}
+async function generateQR() {
+  const subj=document.getElementById('tSubject').value;
+  const date=document.getElementById('tDate').value;
+  if(!subj) return msg('tQRMsg','Please select a subject','error');
+  if(!date)  return msg('tQRMsg','Please select a date','error');
+  setLoading('genQRBtn',true);
+  const token=generateToken(currentTeacher.id,subj,date);
+  const expiresAt=Date.now()+2*60*60*1000;
+  const sessionKey=currentTeacher.id+'_'+subj.replace(/\s/g,'_')+'_'+date;
+  const sessionData={
+    id:sessionKey,teacher_id:currentTeacher.id,teacher_name:currentTeacher.name,
+    subject:subj,session_date:date,qr_token:token,expires_at:expiresAt,
+    created_at:new Date().toISOString()
+  };
+  try {
+    if(db) { await db.ref('sessions/'+sessionKey).set(sessionData); }
+    else   { allSessions[sessionKey]=sessionData; saveLocal(); }
+    renderQRCode(token,subj,date,expiresAt);
+    msg('tQRMsg','QR code live for <strong>'+subj+'</strong> - students can scan now!','success');
+    renderTeacherSessions();
+  } catch(e) { msg('tQRMsg','Firebase error: '+e.message,'error'); }
+  setLoading('genQRBtn',false);
+}
+function renderQRCode(token, subj, date, expiresAt) {
+  document.getElementById('qrContainer').innerHTML =
+    '<div class="qr-wrap">'+
+      '<div class="live-badge">LIVE - Students can scan now</div>'+
+      '<div class="qr-inner"><div id="qrcode"></div></div>'+
+      '<div class="qr-meta">'+
+        '<div class="subject-tag">'+subj+'</div>'+
+        '<div style="font-size:12px;color:var(--text2);margin-top:4px">'+date+'</div>'+
+        '<div class="qr-hint">Point student camera at QR code</div>'+
+      '</div>'+
+      '<div id="expiryCountdown"></div>'+
+    '</div>';
+  new QRCode(document.getElementById('qrcode'),{
+    text:token,width:200,height:200,
+    colorDark:'#111827',colorLight:'#ffffff',
+    correctLevel:QRCode.CorrectLevel.H
+  });
+  clearInterval(expiryTimer);
+  function tick() {
+    const rem=expiresAt-Date.now();
+    const el=document.getElementById('expiryCountdown');
+    if(!el){ clearInterval(expiryTimer); return; }
+    if(rem<=0){
+      el.innerHTML='<div class="alert alert-warn" style="margin-top:8px">QR expired. Generate a new one.</div>';
+      clearInterval(expiryTimer);
+    } else {
+      const h=Math.floor(rem/3600000),m=Math.floor((rem%3600000)/60000),s=Math.floor((rem%60000)/1000);
+      el.innerHTML='<div style="font-size:11px;color:var(--text2);margin-top:8px">Expires in <span>'+h+'h '+m+'m '+s+'s</span></div>';
+    }
+  }
+  tick(); expiryTimer=setInterval(tick,1000);
+}
+function renderTeacherSessions() {
+  if(!currentTeacher) return;
+  const el=document.getElementById('teacherSessions');
+  const sessions=Object.values(allSessions)
+    .filter(s=>s.teacher_id===currentTeacher.id)
+    .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,10);
+  if(!sessions.length){ el.innerHTML='<div class="empty">No sessions yet</div>'; return; }
+  let html='<div class="table-wrap"><table><tr><th>Subject</th><th>Date</th><th>Present</th></tr>';
+  sessions.forEach(s=>{
+    const count=Object.values(allAttendance).filter(a=>a.session_id===s.id).length;
+    html+='<tr><td><span class="badge badge-subject">'+s.subject+'</span></td>'+
+          '<td style="color:var(--text2)">'+s.session_date+'</td>'+
+          '<td><span class="count-pill">'+count+'</span></td></tr>';
+  });
+  el.innerHTML=html+'</table></div>';
+}
+
+// ================================================================
+//  STUDENT
+// ================================================================
+function studentLogin() {
+  const u=document.getElementById('sUser').value.trim();
+  const p=document.getElementById('sPass').value;
+  const s=STUDENTS.find(x=>x.username===u&&x.password===p);
+  if(!s) return msg('sLoginMsg','Invalid credentials','error');
+  currentStudent=s;
+  document.getElementById('studentLogin').style.display='none';
+  document.getElementById('loggedStudent').style.display='block';
+  document.getElementById('sNameDisplay').textContent=s.name;
+  renderStudentAttendance();
+}
+function studentLogout() {
+  stopScan(); currentStudent=null;
+  document.getElementById('studentLogin').style.display='block';
+  document.getElementById('loggedStudent').style.display='none';
+  document.getElementById('sUser').value='';
+  document.getElementById('sPass').value='';
+  document.getElementById('uploadPreview').style.display='none';
+  document.getElementById('scanResult').innerHTML='';
+}
+
+// ================================================================
+//  CAMERA SCANNER
+// ================================================================
+async function startScan() {
+  document.getElementById('scanResult').innerHTML='';
+  document.getElementById('uploadPreview').style.display='none';
+  try {
+    const stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}
+    });
+    const video=document.getElementById('scanVideo');
+    video.srcObject=stream; video.style.display='block';
+    document.getElementById('crosshair').style.display='block';
+    document.getElementById('scanOptions').style.display='none';
+    document.getElementById('stopScanBtn').style.display='inline-block';
+    video.onloadedmetadata=()=>{ video.play(); scanInterval=setInterval(()=>scanFrame(video),150); };
+  } catch(e) {
+    document.getElementById('scanResult').innerHTML=
+      '<div class="alert alert-warn">Camera not available ('+e.message+').<br>'+
+      'Try the <strong>Upload Image</strong> option instead, or ensure the page is on HTTPS.</div>';
+  }
+}
+function scanFrame(video) {
+  if(video.readyState!==video.HAVE_ENOUGH_DATA) return;
+  const canvas=document.getElementById('scanCanvas'),ctx=canvas.getContext('2d');
+  canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+  ctx.drawImage(video,0,0);
+  const code=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{inversionAttempts:'dontInvert'});
+  if(code&&code.data.startsWith('ATT_')){ stopScan(); processQR(code.data); }
+}
+function stopScan() {
+  clearInterval(scanInterval); scanInterval=null;
+  const v=document.getElementById('scanVideo');
+  if(v.srcObject) v.srcObject.getTracks().forEach(t=>t.stop());
+  v.srcObject=null; v.style.display='none';
+  document.getElementById('crosshair').style.display='none';
+  document.getElementById('scanOptions').style.display='grid';
+  document.getElementById('stopScanBtn').style.display='none';
+}
+
+// ================================================================
+//  IMAGE UPLOAD SCANNER
+// ================================================================
+function handleQRImageUpload(event) {
+  const file=event.target.files[0]; if(!file) return;
+  document.getElementById('scanResult').innerHTML=
+    '<div class="alert alert-info"><span class="loader"></span> Reading QR from image&#8230;</div>';
+  const reader=new FileReader();
+  reader.onload=function(e){
+    document.getElementById('uploadedImg').src=e.target.result;
+    document.getElementById('uploadFileName').textContent=file.name;
+    document.getElementById('uploadPreview').style.display='block';
+    const image=new Image();
+    image.onload=function(){
+      const canvas=document.getElementById('scanCanvas'),ctx=canvas.getContext('2d');
+      canvas.width=image.naturalWidth; canvas.height=image.naturalHeight;
+      ctx.drawImage(image,0,0);
+      const code=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{inversionAttempts:'attemptBoth'});
+      if(code&&code.data.startsWith('ATT_')) {
+        processQR(code.data);
+      } else if(code) {
+        document.getElementById('scanResult').innerHTML=
+          '<div class="alert alert-error">QR found but not an AttendSync code. Scan the teacher\'s attendance QR.</div>';
+      } else {
+        document.getElementById('scanResult').innerHTML=
+          '<div class="alert alert-error">No QR code found in this image. Try a clearer photo with better lighting.</div>';
+      }
+    };
+    image.src=e.target.result;
+  };
+  reader.readAsDataURL(file);
+  event.target.value='';
+}
+
+// ================================================================
+//  MARK ATTENDANCE
+//  BUG FIX 3: If Firebase subscription hasn't synced allSessions
+//  yet when student scans (race condition on slow connections),
+//  we now do a direct Firebase read as fallback before failing.
+// ================================================================
+async function processQR(token) {
+  if(!currentStudent){
+    document.getElementById('scanResult').innerHTML='<div class="alert alert-error">Please login first.</div>'; return;
+  }
+  const el=document.getElementById('scanResult');
+  el.innerHTML='<div class="alert alert-info"><span class="loader"></span> Verifying QR code&#8230;</div>';
+
+  // Try local cache first (fastest)
+  let session=Object.values(allSessions).find(s=>s.qr_token===token);
+
+  // BUG FIX 3: If not found locally, query Firebase directly
+  // This handles the race condition where subscription hasn't arrived yet
+  if(!session && db) {
+    try {
+      const snap=await db.ref('sessions').orderByChild('qr_token').equalTo(token).once('value');
+      const data=snap.val();
+      if(data) {
+        const key=Object.keys(data)[0];
+        allSessions[key]=data[key];
+        session=data[key];
+      }
+    } catch(e) { /* fall through to invalid message */ }
+  }
+
+  if(!session){
+    el.innerHTML='<div class="alert alert-error">Invalid QR code. Ask your teacher to generate a fresh QR.</div>'; return;
+  }
+  if(session.expires_at && session.expires_at<Date.now()){
+    el.innerHTML='<div class="alert alert-error">QR code has expired. Ask teacher to generate a new one.</div>'; return;
+  }
+  const attKey=currentStudent.id+'_'+session.id;
+  if(allAttendance[attKey]){
+    el.innerHTML='<div class="alert alert-info">Already marked present for <strong>'+session.subject+'</strong> on '+session.session_date+'</div>'; return;
+  }
+  const rec={
+    student_id:currentStudent.id, student_name:currentStudent.name,
+    roll_no:currentStudent.roll_no, session_id:session.id,
+    teacher_name:session.teacher_name, subject:session.subject,
+    session_date:session.session_date, scanned_at:new Date().toISOString()
+  };
+  try {
+    if(db){ await db.ref('attendance/'+attKey).set(rec); }
+    else  { allAttendance[attKey]=rec; saveLocal(); renderStudentAttendance(); renderRecords(); }
+    el.innerHTML='<div class="alert alert-success">'+
+      '&#10003; <strong>Attendance marked!</strong><br>'+
+      'Subject: <strong>'+session.subject+'</strong><br>'+
+      'Date: '+session.session_date+'<br>'+
+      'Teacher: '+session.teacher_name+'</div>';
+  } catch(e) {
+    el.innerHTML='<div class="alert alert-error">Error saving: '+e.message+'</div>';
+  }
+}
+
+// ================================================================
+//  RECORDS
+// ================================================================
+function clearFilters() {
+  document.getElementById('filterSubject').value='';
+  document.getElementById('filterDate').value='';
+  renderRecords();
+}
+function renderRecords() {
+  const subj=(document.getElementById('filterSubject')||{}).value||'';
+  const date=(document.getElementById('filterDate')||{}).value||'';
+  const el=document.getElementById('recordsTable');
+  if(!el) return;
+  let records=Object.values(allAttendance);
+  if(subj) records=records.filter(r=>r.subject===subj);
+  if(date) records=records.filter(r=>r.session_date===date);
+  records.sort((a,b)=>new Date(b.scanned_at)-new Date(a.scanned_at));
+  document.getElementById('statTotal').textContent=records.length;
+  document.getElementById('statStudents').textContent=new Set(records.map(r=>r.student_id)).size;
+  document.getElementById('statSessions').textContent=new Set(records.map(r=>r.session_id)).size;
+  if(!records.length){ el.innerHTML='<div class="empty">No attendance records found</div>'; return; }
+  let html='<table><tr><th>Student</th><th>Roll</th><th>Subject</th><th>Date</th><th>Teacher</th><th>Scanned At</th></tr>';
+  records.forEach(r=>{
+    html+='<tr>'+
+      '<td style="font-weight:500">'+r.student_name+'</td>'+
+      '<td style="color:var(--text2)">'+(r.roll_no||'&#8212;')+'</td>'+
+      '<td><span class="badge badge-subject">'+r.subject+'</span></td>'+
+      '<td>'+r.session_date+'</td>'+
+      '<td style="color:var(--text2)">'+r.teacher_name+'</td>'+
+      '<td style="color:var(--text2);font-size:11px">'+new Date(r.scanned_at).toLocaleString()+'</td>'+
+    '</tr>';
+  });
+  el.innerHTML=html+'</table>';
+}
+function renderStudentAttendance() {
+  if(!currentStudent) return;
+  const el=document.getElementById('studentAttendance');
+  const records=Object.values(allAttendance)
+    .filter(r=>r.student_id===currentStudent.id)
+    .sort((a,b)=>new Date(b.scanned_at)-new Date(a.scanned_at));
+  if(!records.length){ el.innerHTML='<div class="empty">No attendance records yet</div>'; return; }
+  let html='<div class="table-wrap"><table><tr><th>Subject</th><th>Date</th><th>Teacher</th><th>Time</th></tr>';
+  records.forEach(r=>{
+    html+='<tr>'+
+      '<td><span class="badge badge-subject">'+r.subject+'</span></td>'+
+      '<td>'+r.session_date+'</td>'+
+      '<td style="color:var(--text2)">'+r.teacher_name+'</td>'+
+      '<td style="color:var(--text2);font-size:11px">'+new Date(r.scanned_at).toLocaleString()+'</td>'+
+    '</tr>';
+  });
+  el.innerHTML=html+'</table></div>';
+}
+
+// ================================================================
+//  EXPORT CSV  (MISSING FEATURE - added)
+// ================================================================
+function exportCSV() {
+  const subj=document.getElementById('filterSubject').value;
+  const date=document.getElementById('filterDate').value;
+  let records=Object.values(allAttendance);
+  if(subj) records=records.filter(r=>r.subject===subj);
+  if(date) records=records.filter(r=>r.session_date===date);
+  records.sort((a,b)=>new Date(b.scanned_at)-new Date(a.scanned_at));
+  if(!records.length){ alert('No records to export with current filters.'); return; }
+  const header=['Student Name','Roll No','Subject','Session Date','Teacher','Scanned At'];
+  const rows=records.map(r=>[
+    '"'+r.student_name+'"',
+    '"'+(r.roll_no||'')+'"',
+    '"'+r.subject+'"',
+    '"'+r.session_date+'"',
+    '"'+r.teacher_name+'"',
+    '"'+new Date(r.scanned_at).toLocaleString()+'"'
+  ].join(','));
+  const csv=[header.join(','),...rows].join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='attendance_'+(subj||'all')+'_'+(date||'all')+'.csv';
+  a.click();
+}
+
+// ================================================================
+//  BOOT
+// ================================================================
+document.getElementById('tDate').value=new Date().toISOString().split('T')[0];
+initFirebase();
+</script>
+</body>
+</html>
